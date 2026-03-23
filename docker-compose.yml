@@ -1,0 +1,45 @@
+version: "3.8"
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - INFERENCE_BACKEND=onnx
+      - MODEL_VARIANT=yolo11n.pt
+      - ONNX_MODEL_PATH=weights/yolo11n.onnx
+      - CONFIDENCE_THRESHOLD=0.25
+    volumes:
+      - ./weights:/app/weights
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: python worker.py
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - INFERENCE_BACKEND=onnx
+      - MODEL_VARIANT=yolo11n.pt
+      - ONNX_MODEL_PATH=weights/yolo11n.onnx
+      - CONFIDENCE_THRESHOLD=0.25
+    volumes:
+      - ./weights:/app/weights
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
